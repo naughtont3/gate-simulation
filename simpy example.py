@@ -211,22 +211,22 @@ def Scanners(canvas, x_top, y_top):
 
 class BusLog:
     TEXT_HEIGHT = 24
-    
+
     def __init__(self, canvas, x_top, y_top):
         self.canvas = canvas
         self.x_top = x_top
         self.y_top = y_top
         self.bus_count = 0
-    
+
     def next_bus(self, minutes):
         x = self.x_top
         y = self.y_top + (self.bus_count * self.TEXT_HEIGHT)
         self.canvas.create_text(x, y, anchor = tk.NW, text = f"Next bus in {round(minutes, 1)} minutes")
         # self.bus_count = self.bus_count + 1
         self.canvas.update()
-    
+
     def bus_arrived(self, people):
-        x = self.x_top + 135
+        x = self.x_top + 135 + 15
         y = self.y_top + (self.bus_count * self.TEXT_HEIGHT)
         self.canvas.create_text(x, y, anchor = tk.NW, text = f"Arrived with {people} people", fill = "green")
         self.bus_count = self.bus_count + 1
@@ -253,22 +253,22 @@ class ClockAndData:
         self.time = canvas.create_text(self.x1 + 10, self.y1 + 10, text = "Time = "+str(round(time, 1))+"m", anchor = tk.NW)
         self.seller_wait = canvas.create_text(self.x1 + 10, self.y1 + 30, text = "Avg. Seller Wait  = "+str(avg_wait(seller_waits))+"m", anchor = tk.NW)
         self.scan_wait = canvas.create_text(self.x1 + 10, self.y1 + 50, text = "Avg. Scanner Wait = "+str(avg_wait(scan_waits))+"m", anchor = tk.NW)
-        
+
         a1.cla()
         a1.set_xlabel("Time")
         a1.set_ylabel("Avg. Seller Wait (minutes)")
         a1.step([ t for (t, waits) in seller_waits.items() ], [ np.mean(waits) for (t, waits) in seller_waits.items() ])
-        
+
         a2.cla()
         a2.set_xlabel("Time")
         a2.set_ylabel("Avg. Scanner Wait (minutes)")
         a2.step([ t for (t, waits) in scan_waits.items() ], [ np.mean(waits) for (t, waits) in scan_waits.items() ])
-        
+
         a3.cla()
         a3.set_xlabel("Time")
         a3.set_ylabel("Arrivals")
         a3.bar([ t for (t, a) in arrivals.items() ], [ a for (t, a) in arrivals.items() ])
-        
+
         data_plot.draw()
         self.canvas.update()
 
@@ -303,34 +303,34 @@ def create_clock(env):
         This generator is meant to be used as a SimPy event to update the clock
         and the data in the UI
     """
-    
+
     while True:
         yield env.timeout(0.1)
         clock.tick(env.now)
 
 def bus_arrival(env, seller_lines, scanner_lines):
     """
-        Simulate a bus arriving every BUS_ARRIVAL_MEAN minutes with 
+        Simulate a bus arriving every BUS_ARRIVAL_MEAN minutes with
         BUS_OCCUPANCY_MEAN people on board
 
         This is the top-level SimPy event for the simulation: all other events
         originate from a bus arriving
     """
-    # Note that these unique IDs for busses and people are not required, but are included for eventual visualizations 
+    # Note that these unique IDs for busses and people are not required, but are included for eventual visualizations
     next_bus_id = 0
     next_person_id = 0
     while True:
-        # next_bus = random.expovariate(1 / BUS_ARRIVAL_MEAN)        
-        # on_board = int(random.gauss(BUS_OCCUPANCY_MEAN, BUS_OCCUPANCY_STD))        
+        # next_bus = random.expovariate(1 / BUS_ARRIVAL_MEAN)
+        # on_board = int(random.gauss(BUS_OCCUPANCY_MEAN, BUS_OCCUPANCY_STD))
         next_bus = ARRIVALS.pop()
         on_board = ON_BOARD.pop()
-        
-        # Wait for the bus 
+
+        # Wait for the bus
         bus_log.next_bus(next_bus)
         yield env.timeout(next_bus)
         bus_log.bus_arrived(on_board)
-        
-        # register_bus_arrival() below is for reporting purposes only 
+
+        # register_bus_arrival() below is for reporting purposes only
         people_ids = list(range(next_person_id, next_person_id + on_board))
         register_bus_arrival(env.now, next_bus_id, people_ids)
         next_person_id += on_board
@@ -368,17 +368,17 @@ def purchasing_customer(env, people_processed, seller_lines, scanner_lines):
         sale_end = env.now
 
         register_group_moving_from_bus_to_seller(people_processed, walk_begin, walk_end, seller_line[1], queue_begin, queue_end, sale_begin, sale_end)
-        
+
         env.process(scanning_customer(env, people_processed, scanner_lines, TIME_TO_WALK_TO_SCANNERS_MEAN, TIME_TO_WALK_TO_SCANNERS_STD))
 
 def scanning_customer(env, people_processed, scanner_lines, walk_duration, walk_std):
-    # Walk to the seller 
+    # Walk to the seller
     walk_begin = env.now
     yield env.timeout(random.gauss(walk_duration, walk_std))
     walk_end = env.now
 
     # We assume that the visitor will always pick the shortest line
-    queue_begin = env.now    
+    queue_begin = env.now
     scanner_line = pick_shortest(scanner_lines)
     with scanner_line[0].request() as req:
         # Wait in line
@@ -386,8 +386,8 @@ def scanning_customer(env, people_processed, scanner_lines, walk_duration, walk_
         yield req
         for _ in people_processed: scanners.remove_from_line(scanner_line[1])
         queue_end = env.now
-        
-        # Scan each person's tickets 
+
+        # Scan each person's tickets
         for person in people_processed:
             scan_begin = env.now
             yield env.timeout(random.gauss(SCANNER_MEAN, SCANNER_STD)) # Scan their ticket
@@ -404,6 +404,13 @@ scanner_lines = [ simpy.Resource(env, capacity = SCANNERS_PER_LINE) for _ in ran
 env.process(bus_arrival(env, seller_lines, scanner_lines))
 env.process(create_clock(env))
 env.run(until = 30)
+###
+# Slowly step instead of env.run()
+#for n in range(0, 200):
+#    print(f"Step {n}")
+#    env.step()
+#    time.sleep(0.2)
+###
 
 main.mainloop()
 
